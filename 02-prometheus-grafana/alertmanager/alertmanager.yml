@@ -1,9 +1,8 @@
 global:
   resolve_timeout: 1m
-  slack_api_url_file: ''   # we use webhook URL inline below
 
 route:
-  receiver: 'slack-default'
+  receiver: 'webhook-default'
   group_by: ['alertname', 'service']
   group_wait: 10s
   group_interval: 1m
@@ -11,41 +10,24 @@ route:
   routes:
     - matchers:
         - severity = "critical"
-      receiver: 'slack-critical'
+      receiver: 'webhook-critical'
       continue: true
     - matchers:
         - severity = "warning"
-      receiver: 'slack-default'
+      receiver: 'webhook-default'
 
 receivers:
-  - name: 'slack-default'
-    slack_configs:
-      - api_url: '{{ env "SLACK_WEBHOOK_URL" }}'
-        channel: '#observability'
+  - name: 'webhook-default'
+    webhook_configs:
+      - url: 'http://localhost:9093/-/healthy'
         send_resolved: true
-        title: '{{ if eq .Status "firing" }}🔥{{ else }}✅{{ end }} {{ .GroupLabels.alertname }}'
-        text: |
-          {{ range .Alerts }}
-          *{{ .Annotations.summary }}*
-          {{ .Annotations.description }}
-          *Runbook:* {{ .Annotations.runbook_url }}
-          {{ end }}
 
-  - name: 'slack-critical'
-    slack_configs:
-      - api_url: '{{ env "SLACK_WEBHOOK_URL" }}'
-        channel: '#oncall'
+  - name: 'webhook-critical'
+    webhook_configs:
+      - url: 'http://localhost:9093/-/healthy'
         send_resolved: true
-        title: '🚨 CRITICAL: {{ .GroupLabels.alertname }}'
-        text: |
-          {{ range .Alerts }}
-          *{{ .Annotations.summary }}*
-          {{ .Annotations.description }}
-          *Runbook:* {{ .Annotations.runbook_url }}
-          {{ end }}
 
 inhibit_rules:
-  # If the whole service is down, don't also page about latency on it.
   - source_matchers: [alertname = "ServiceDown"]
     target_matchers: [severity = "warning"]
     equal: [service]
